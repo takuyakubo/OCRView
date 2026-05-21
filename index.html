@@ -1,0 +1,1865 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>領収書OCR確認ツール</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+<style>
+  :root {
+    --accent: oklch(0.72 0.16 75);
+    --accent-soft: oklch(0.93 0.08 80);
+    --bg: oklch(0.985 0.004 80);
+    --panel: #ffffff;
+    --ink: oklch(0.22 0.01 80);
+    --ink-mute: oklch(0.45 0.01 80);
+    --ink-dim: oklch(0.62 0.01 80);
+    --line: oklch(0.92 0.005 80);
+    --line-strong: oklch(0.85 0.005 80);
+    --warn: oklch(0.68 0.16 35);
+    --warn-soft: oklch(0.96 0.05 50);
+    --ok: oklch(0.62 0.13 155);
+    --err: oklch(0.6 0.18 25);
+    --row-pad: 12px 14px;
+    --field-gap: 10px;
+    --shadow-sm: 0 1px 2px oklch(0.2 0.01 80 / 0.06), 0 1px 1px oklch(0.2 0.01 80 / 0.04);
+    --shadow-md: 0 4px 18px oklch(0.2 0.01 80 / 0.08), 0 1px 2px oklch(0.2 0.01 80 / 0.06);
+    --shadow-lg: 0 24px 60px oklch(0.2 0.01 80 / 0.12), 0 4px 12px oklch(0.2 0.01 80 / 0.06);
+  }
+
+  * { box-sizing: border-box; }
+  html, body, #root { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Noto Sans JP", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-size: 13.5px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: geometricPrecision;
+  }
+  .mono { font-family: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace; }
+
+  button { font-family: inherit; cursor: pointer; }
+  input { font-family: inherit; }
+
+  /* ---------- App shell ---------- */
+  .app-shell {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    height: 100vh;
+    min-height: 0;
+  }
+  .app-header {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 24px;
+    padding: 12px 20px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+  }
+  .app-brand { display: flex; align-items: center; gap: 12px; }
+  .brand-mark {
+    width: 36px; height: 36px;
+    border-radius: 8px;
+    background: oklch(0.22 0.01 80);
+    color: oklch(0.985 0.004 80);
+    display: grid; place-items: center;
+    font-weight: 700; font-size: 12.5px;
+    letter-spacing: 0.05em;
+  }
+  .brand-title { font-weight: 600; font-size: 14px; letter-spacing: -0.005em; }
+  .brand-sub { font-size: 11.5px; color: var(--ink-dim); }
+  .app-doc-info {
+    display: flex;
+    gap: 8px;
+    justify-self: center;
+  }
+  .doc-chip {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 6px 10px;
+    background: oklch(0.97 0.004 80);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    font-size: 11.5px;
+  }
+  .chip-key { color: var(--ink-dim); }
+  .chip-val { color: var(--ink); font-weight: 500; }
+  .app-user {
+    display: flex; align-items: center; gap: 10px;
+    justify-self: end;
+    font-size: 12.5px;
+  }
+  .user-name { color: var(--ink-mute); }
+  .user-avatar {
+    width: 30px; height: 30px;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: oklch(0.3 0.06 75);
+    display: grid; place-items: center;
+    font-weight: 600;
+    font-size: 11px;
+  }
+
+  .app-body {
+    display: grid;
+    min-height: 0;
+    background: var(--bg);
+  }
+
+  /* ---------- Fields panel ---------- */
+  .fields-panel {
+    background: var(--panel);
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    min-height: 0;
+    border-right: 1px solid var(--line);
+  }
+  .panel-head {
+    padding: 20px 22px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .panel-head-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+  }
+  .panel-eyebrow {
+    text-transform: uppercase;
+    font-size: 10.5px;
+    letter-spacing: 0.13em;
+    color: var(--ink-dim);
+    font-weight: 600;
+  }
+  .panel-title {
+    margin: 4px 0 4px;
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 1.2;
+  }
+  .panel-sub { font-size: 12px; color: var(--ink-mute); }
+  .panel-summary {
+    display: flex; gap: 16px;
+    background: oklch(0.97 0.004 80);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 10px 14px;
+  }
+  .summary-stat { text-align: right; min-width: 60px; }
+  .summary-num {
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: 22px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+  .summary-den { color: var(--ink-dim); font-size: 14px; font-weight: 400; }
+  .summary-lbl { font-size: 10.5px; color: var(--ink-dim); letter-spacing: 0.05em; margin-top: 4px; }
+  .summary-stat-warn .summary-num { color: var(--warn); }
+
+  .link-btn {
+    background: none; border: 0; padding: 0;
+    color: var(--accent); font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    font-size: 11.5px;
+  }
+
+  .panel-body {
+    overflow: auto;
+    padding: 8px 22px 16px;
+  }
+  .sec { margin-top: 18px; }
+  .sec:first-child { margin-top: 8px; }
+  .sec-title {
+    display: flex; align-items: center; gap: 8px;
+    margin: 0 0 10px;
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-mute);
+  }
+  .sec-bar {
+    width: 4px; height: 4px;
+    background: var(--ink-mute);
+    border-radius: 99px;
+  }
+
+  /* ---------- Field rows ---------- */
+  .field-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--field-gap);
+  }
+  .field {
+    background: oklch(0.985 0.004 80);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: var(--row-pad);
+    transition: background 0.12s, border-color 0.12s, box-shadow 0.12s, transform 0.12s;
+    cursor: pointer;
+  }
+  .field-active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in oklch, var(--accent) 18%, transparent);
+  }
+  .field-flagged {
+    background: oklch(0.985 0.012 50);
+    border-color: oklch(0.86 0.06 50);
+  }
+  .field-flagged.field-active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+  .field-accepted { border-color: oklch(0.8 0.1 155); background: oklch(0.985 0.01 155); }
+  .field-rejected { border-color: oklch(0.78 0.13 25); background: oklch(0.985 0.012 25); }
+
+  .field-label {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 6px;
+  }
+  .field-label-text {
+    font-size: 11.5px;
+    color: var(--ink-mute);
+    font-weight: 500;
+  }
+  .field-row-main {
+    display: flex; align-items: center; gap: 10px;
+    min-width: 0;
+  }
+  .field-row-meta {
+    display: flex; align-items: center; gap: 6px;
+    flex-shrink: 0;
+  }
+  .field-crop-slot {
+    flex-shrink: 0;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    width: 220px;
+    min-height: 32px;
+  }
+  .field-icon {
+    width: 24px; height: 24px;
+    border-radius: 6px;
+    background: oklch(0.94 0.004 80);
+    color: var(--ink-mute);
+    display: grid; place-items: center;
+    font-size: 12px;
+    font-weight: 600;
+    flex-shrink: 0;
+    font-family: "Noto Sans JP", "Helvetica Neue", sans-serif;
+    letter-spacing: 0;
+    transition: background 0.12s, color 0.12s;
+  }
+  .field-active .field-icon {
+    background: var(--accent);
+    color: #fff;
+  }
+  .field-input-wrap {
+    display: flex; align-items: center; gap: 6px;
+    position: relative;
+  }
+  .field-input {
+    flex: 1; min-width: 0;
+    background: transparent;
+    border: 0;
+    padding: 2px 0;
+    font-size: 14.5px;
+    color: var(--ink);
+    font-weight: 500;
+    outline: none;
+    border-bottom: 1px dashed transparent;
+  }
+  .field-input:focus { border-bottom-color: var(--accent); }
+  .field-edited-dot {
+    width: 6px; height: 6px;
+    background: var(--accent);
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  /* Confidence pill */
+  .conf {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 10.5px;
+    font-weight: 500;
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    padding: 1px 6px;
+    border-radius: 99px;
+    border: 1px solid transparent;
+  }
+  .conf-dot {
+    width: 5px; height: 5px;
+    border-radius: 50%;
+  }
+  .conf-high { color: oklch(0.45 0.1 155); background: oklch(0.96 0.04 155); }
+  .conf-high .conf-dot { background: oklch(0.6 0.13 155); }
+  .conf-mid { color: oklch(0.5 0.1 80);  background: oklch(0.96 0.05 80); }
+  .conf-mid .conf-dot { background: oklch(0.65 0.12 80); }
+  .conf-low { color: oklch(0.5 0.14 30); background: oklch(0.96 0.05 30); }
+  .conf-low .conf-dot { background: oklch(0.65 0.16 30); }
+
+  /* Line items table */
+  .li-table {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+    background: oklch(0.985 0.004 80);
+  }
+  .li-head, .li-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) 50px 60px 64px 56px;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+  }
+  .li-row-with-crop {
+    grid-template-columns: minmax(0, 1.2fr) 50px 60px 64px minmax(160px, 1fr) 56px;
+  }
+  .li-head.li-head-with-crop {
+    grid-template-columns: minmax(0, 1.2fr) 50px 60px 64px minmax(160px, 1fr) 56px;
+  }
+  .li-head {
+    background: oklch(0.97 0.004 80);
+    border-bottom: 1px solid var(--line);
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--ink-dim);
+    font-weight: 600;
+  }
+  .li-head > div:nth-child(2),
+  .li-head > div:nth-child(3),
+  .li-head > div:nth-child(4) {
+    text-align: right;
+  }
+  .li-row {
+    border-bottom: 1px solid var(--line);
+    transition: background 0.12s, box-shadow 0.12s;
+    cursor: pointer;
+  }
+  .li-row:last-child { border-bottom: 0; }
+  .li-row-active {
+    background: var(--accent-soft);
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  .li-row-flagged { background: oklch(0.985 0.012 50); }
+  .li-row-flagged.li-row-active { background: var(--accent-soft); }
+
+  .li-name-cell {
+    display: flex; align-items: center; gap: 8px;
+    min-width: 0;
+  }
+  .li-crop-cell {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+  .li-conf-cell {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+  }
+  .li-input {
+    background: transparent;
+    border: 0;
+    border-bottom: 1px dashed transparent;
+    padding: 2px 0;
+    outline: none;
+    color: var(--ink);
+    font-size: 13px;
+    width: 100%;
+    min-width: 0;
+  }
+  .li-name-input { font-weight: 500; }
+  .li-qty, .li-unit, .li-total {
+    text-align: right;
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: 12.5px;
+  }
+  .li-input:focus { border-bottom-color: var(--accent); }
+
+  /* Panel foot */
+  .panel-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 22px;
+    border-top: 1px solid var(--line);
+    background: oklch(0.985 0.004 80);
+    gap: 12px;
+  }
+  .foot-right { display: flex; gap: 8px; }
+  .btn {
+    border: 1px solid var(--line-strong);
+    background: var(--panel);
+    color: var(--ink);
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    transition: background 0.12s, border-color 0.12s, transform 0.06s;
+  }
+  .btn:hover { background: oklch(0.97 0.004 80); }
+  .btn:active { transform: translateY(1px); }
+  .btn-ghost { border-color: transparent; background: transparent; color: var(--ink-mute); }
+  .btn-ghost:hover { background: oklch(0.96 0.004 80); color: var(--ink); }
+  .btn-secondary {}
+  .btn-primary {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: oklch(0.99 0.004 80);
+  }
+  .btn-primary:hover { background: oklch(0.32 0.01 80); }
+
+  /* ---------- PDF (receipt) side ---------- */
+  .pdf-side {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    min-height: 0;
+    background:
+      radial-gradient(circle at 1px 1px, oklch(0.85 0.005 80) 1px, transparent 0) 0 0 / 16px 16px,
+      var(--bg);
+  }
+  .pdf-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 16px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+  }
+  .pdf-tabs { display: flex; gap: 6px; }
+  .pdf-tab {
+    border: 1px solid var(--line);
+    background: oklch(0.98 0.004 80);
+    color: var(--ink-mute);
+    padding: 5px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+  }
+  .pdf-tab-active {
+    background: var(--panel);
+    color: var(--ink);
+    border-color: var(--line-strong);
+    font-weight: 500;
+  }
+  .pdf-tools { display: flex; gap: 4px; }
+  .icon-btn {
+    width: 30px; height: 30px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ink-mute);
+    font-size: 15px;
+    display: grid; place-items: center;
+  }
+  .icon-btn:hover { background: oklch(0.97 0.004 80); color: var(--ink); }
+
+  .pdf-stage {
+    overflow: auto;
+    padding: 32px;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+  }
+
+  /* Receipt paper */
+  .paper-frame {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  .paper-meta {
+    display: flex;
+    justify-content: space-between;
+    width: 360px;
+    font-size: 11px;
+    color: var(--ink-dim);
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    padding: 0 4px;
+  }
+  .paper {
+    position: relative;
+    width: 360px;
+    padding: 28px 24px 36px;
+    background: #fefdfa;
+    background-image:
+      repeating-linear-gradient(0deg, oklch(0.97 0.008 80) 0 1px, transparent 1px 28px);
+    background-position: 0 28px;
+    border-radius: 4px;
+    box-shadow:
+      var(--shadow-lg),
+      0 0 0 1px oklch(0.85 0.005 80);
+    color: oklch(0.2 0.005 80);
+    font-family: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 12.5px;
+    line-height: 28px;
+  }
+  .zoom-wrap {
+    transform-origin: 0 0;
+    transition: transform 0.4s cubic-bezier(0.2, 0.85, 0.25, 1);
+    will-change: transform;
+  }
+  /* Paper notched edges (top/bottom zigzag like a thermal receipt) */
+  .paper::before, .paper::after {
+    content: "";
+    position: absolute;
+    left: 0; right: 0;
+    height: 8px;
+    background:
+      linear-gradient(135deg, transparent 33%, #fefdfa 34%) 0 0 / 12px 8px,
+      linear-gradient(45deg, transparent 33%, #fefdfa 34%) 0 0 / 12px 8px;
+    background-color: transparent;
+  }
+  .paper::before { top: -8px; }
+  .paper::after { bottom: -8px; transform: scaleY(-1); }
+
+  .r-center { text-align: center; }
+  .r-store { font-size: 15px; font-weight: 700; line-height: 32px; letter-spacing: 0.04em; }
+  .r-small { font-size: 11.5px; line-height: 22px; }
+  .r-dim { color: oklch(0.45 0.005 80); }
+  .r-row { display: flex; justify-content: space-between; gap: 12px; }
+  .r-total { font-size: 16px; font-weight: 700; line-height: 36px; }
+  .r-rule {
+    border-top: 1px dashed oklch(0.5 0.005 80);
+    margin: 4px 0;
+    height: 0;
+  }
+  .r-line-item { padding: 2px 0; }
+  .r-li-name { font-size: 12.5px; }
+  .r-li-detail {
+    display: flex;
+    justify-content: space-between;
+    color: oklch(0.32 0.005 80);
+    font-size: 12px;
+    line-height: 22px;
+  }
+  .r-li-qty { color: oklch(0.45 0.005 80); }
+  .r-li-total { font-weight: 600; }
+
+  /* Crop preview — inline ground-truth snippet next to each field */
+  .crop-preview {
+    position: relative;
+    overflow: hidden;
+    border-radius: 4px;
+    background: #fefdfa;
+    border: 1px solid oklch(0.85 0.005 80);
+    box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.4);
+    flex-shrink: 0;
+    transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+    min-width: 80px;
+  }
+  .crop-preview.crop-active {
+    border-color: var(--accent);
+    box-shadow:
+      0 0 0 2px color-mix(in oklch, var(--accent) 25%, transparent),
+      inset 0 0 0 1px oklch(1 0 0 / 0.4);
+  }
+  .crop-empty {
+    background: oklch(0.96 0.004 80);
+    border-style: dashed;
+    min-height: 24px;
+    width: 80px;
+  }
+  .crop-inner {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+  .paper-mini {
+    width: 312px;
+    padding: 0;
+    border-radius: 0;
+    box-shadow: none;
+    transition: none;
+    background: #fefdfa;
+    background-image: repeating-linear-gradient(0deg, oklch(0.97 0.008 80) 0 1px, transparent 1px 28px);
+    color: oklch(0.2 0.005 80);
+    font-family: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 12.5px;
+    line-height: 28px;
+  }
+  .paper-mini::before, .paper-mini::after { display: none; }
+
+  /* BBox overlay */
+  .bbox-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .bbox {
+    position: absolute;
+    border: 1.5px solid transparent;
+    border-radius: 3px;
+    transition: background 0.12s, border-color 0.12s, box-shadow 0.18s;
+    pointer-events: auto;
+    cursor: pointer;
+  }
+  .bbox-visible {
+    border-color: color-mix(in oklch, var(--accent) 50%, transparent);
+    background: color-mix(in oklch, var(--accent) 12%, transparent);
+  }
+  .bbox-active {
+    border-color: var(--accent);
+    background: color-mix(in oklch, var(--accent) 22%, transparent);
+    box-shadow:
+      0 0 0 3px color-mix(in oklch, var(--accent) 18%, transparent),
+      0 8px 28px color-mix(in oklch, var(--accent) 25%, transparent);
+  }
+
+  .paper-foot {
+    width: 360px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11.5px;
+    color: var(--ink-dim);
+    margin-top: 4px;
+    padding: 0 4px;
+  }
+  .paper-foot-zoom {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 2px;
+  }
+  .paper-foot-zoom button {
+    width: 22px; height: 22px;
+    border: 0; background: transparent;
+    color: var(--ink-mute);
+    font-size: 14px;
+    border-radius: 4px;
+  }
+  .paper-foot-zoom button:hover { background: oklch(0.96 0.004 80); }
+  .paper-foot-zoom span {
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: 11px;
+    padding: 0 4px;
+    color: var(--ink-mute);
+  }
+  .paper-foot-note { display: flex; align-items: center; gap: 6px; }
+  .paper-foot-note .dot {
+    width: 10px; height: 10px;
+    border-radius: 2px;
+    opacity: 0.6;
+  }
+</style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+  <!-- Receipt data -->
+  <script>
+window.RECEIPT_DATA = {
+  meta: {
+    docId: "rcpt_20260518_0024_8821",
+    sourceFile: "receipt_20260518_142337.pdf",
+    pages: 1,
+    uploadedAt: "2026-05-18 14:25:11",
+    model: "ocr-receipt-v3.2",
+  },
+  sections: [
+    {
+      id: "header",
+      labelJa: "店舗情報",
+      labelEn: "Merchant",
+      fields: [
+        { id: "store",   bboxId: "store",   labelJa: "店舗名",     labelEn: "Merchant",  value: "スーパーマルヤマ 渋谷店", confidence: 0.99 },
+        { id: "address", bboxId: "address", labelJa: "住所",       labelEn: "Address",   value: "東京都渋谷区道玄坂2-1-3 マルヤマビル1F", confidence: 0.93 },
+        { id: "phone",   bboxId: "phone",   labelJa: "電話番号",   labelEn: "Phone",     value: "03-3456-7890", confidence: 0.97 },
+        { id: "regno",   bboxId: "regno",   labelJa: "登録番号",   labelEn: "Reg. No.",  value: "T1234567890123", confidence: 0.82 },
+      ],
+    },
+    {
+      id: "txn",
+      labelJa: "取引情報",
+      labelEn: "Transaction",
+      fields: [
+        { id: "date",      bboxId: "date",      labelJa: "日付",         labelEn: "Date",         value: "2026/05/18 14:23", confidence: 0.98 },
+        { id: "receiptNo", bboxId: "receiptNo", labelJa: "レシート番号", labelEn: "Receipt No.",  value: "0024-8821",        confidence: 0.88 },
+        { id: "register",  bboxId: "register",  labelJa: "レジ",         labelEn: "Register",     value: "レジ No.03",       confidence: 0.95 },
+        { id: "cashier",   bboxId: "cashier",   labelJa: "担当者",       labelEn: "Cashier",      value: "田中",             confidence: 0.71 },
+      ],
+    },
+    {
+      id: "items",
+      labelJa: "明細",
+      labelEn: "Line items",
+      kind: "lineItems",
+      items: [
+        { id: "li1", name: "明治おいしい牛乳 1L",     qty: 1, unit: 248, total: 248, bboxId: "li1", confidence: 0.96 },
+        { id: "li2", name: "本仕込食パン 6枚",        qty: 2, unit: 180, total: 360, bboxId: "li2", confidence: 0.94 },
+        { id: "li3", name: "たまご 10個入",          qty: 1, unit: 298, total: 298, bboxId: "li3", confidence: 0.99 },
+        { id: "li4", name: "青森ふじりんご",         qty: 3, unit: 150, total: 450, bboxId: "li4", confidence: 0.78 },
+        { id: "li5", name: "サントリー天然水 2L",    qty: 1, unit: 128, total: 128, bboxId: "li5", confidence: 0.91 },
+        { id: "li6", name: "キユーピーマヨネーズ",   qty: 1, unit: 268, total: 268, bboxId: "li6", confidence: 0.65 },
+      ],
+    },
+    {
+      id: "totals",
+      labelJa: "合計",
+      labelEn: "Totals",
+      fields: [
+        { id: "subtotal", bboxId: "subtotal", labelJa: "小計",        labelEn: "Subtotal",     value: "¥1,752", confidence: 0.99 },
+        { id: "tax8",     bboxId: "tax8",     labelJa: "消費税 (8%)", labelEn: "Tax (8%)",     value: "¥140",   confidence: 0.96 },
+        { id: "total",    bboxId: "total",    labelJa: "合計",        labelEn: "Total",        value: "¥1,892", confidence: 0.99 },
+        { id: "received", bboxId: "received", labelJa: "お預かり",    labelEn: "Cash tendered",value: "¥2,000", confidence: 0.97 },
+        { id: "change",   bboxId: "change",   labelJa: "お釣り",      labelEn: "Change",       value: "¥108",   confidence: 0.97 },
+        { id: "payment",  bboxId: "payment",  labelJa: "支払方法",    labelEn: "Payment",      value: "現金",   confidence: 0.99 },
+      ],
+    },
+  ],
+};
+  </script>
+
+  <!-- Tweaks panel + controls -->
+  <script type="text/babel">
+const __TWEAKS_STYLE = `
+  .twk-panel{position:fixed;right:16px;bottom:16px;z-index:2147483646;width:280px;
+    max-height:calc(100vh - 32px);display:flex;flex-direction:column;
+    transform:scale(var(--dc-inv-zoom,1));transform-origin:bottom right;
+    background:rgba(250,249,247,.78);color:#29261b;
+    -webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);
+    border:.5px solid rgba(255,255,255,.6);border-radius:14px;
+    box-shadow:0 1px 0 rgba(255,255,255,.5) inset,0 12px 40px rgba(0,0,0,.18);
+    font:11.5px/1.4 ui-sans-serif,system-ui,-apple-system,sans-serif;overflow:hidden}
+  .twk-hd{display:flex;align-items:center;justify-content:space-between;
+    padding:10px 8px 10px 14px;cursor:move;user-select:none}
+  .twk-hd b{font-size:12px;font-weight:600;letter-spacing:.01em}
+  .twk-x{appearance:none;border:0;background:transparent;color:rgba(41,38,27,.55);
+    width:22px;height:22px;border-radius:6px;cursor:default;font-size:13px;line-height:1}
+  .twk-x:hover{background:rgba(0,0,0,.06);color:#29261b}
+  .twk-body{padding:2px 14px 14px;display:flex;flex-direction:column;gap:10px;
+    overflow-y:auto;overflow-x:hidden;min-height:0;
+    scrollbar-width:thin;scrollbar-color:rgba(0,0,0,.15) transparent}
+  .twk-body::-webkit-scrollbar{width:8px}
+  .twk-body::-webkit-scrollbar-track{background:transparent;margin:2px}
+  .twk-body::-webkit-scrollbar-thumb{background:rgba(0,0,0,.15);border-radius:4px;
+    border:2px solid transparent;background-clip:content-box}
+  .twk-body::-webkit-scrollbar-thumb:hover{background:rgba(0,0,0,.25);
+    border:2px solid transparent;background-clip:content-box}
+  .twk-row{display:flex;flex-direction:column;gap:5px}
+  .twk-row-h{flex-direction:row;align-items:center;justify-content:space-between;gap:10px}
+  .twk-lbl{display:flex;justify-content:space-between;align-items:baseline;
+    color:rgba(41,38,27,.72)}
+  .twk-lbl>span:first-child{font-weight:500}
+  .twk-val{color:rgba(41,38,27,.5);font-variant-numeric:tabular-nums}
+
+  .twk-sect{font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
+    color:rgba(41,38,27,.45);padding:10px 0 0}
+  .twk-sect:first-child{padding-top:0}
+
+  .twk-field{appearance:none;box-sizing:border-box;width:100%;min-width:0;height:26px;padding:0 8px;
+    border:.5px solid rgba(0,0,0,.1);border-radius:7px;
+    background:rgba(255,255,255,.6);color:inherit;font:inherit;outline:none}
+  .twk-field:focus{border-color:rgba(0,0,0,.25);background:rgba(255,255,255,.85)}
+  select.twk-field{padding-right:22px;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path fill='rgba(0,0,0,.5)' d='M0 0h10L5 6z'/></svg>");
+    background-repeat:no-repeat;background-position:right 8px center}
+
+  .twk-slider{appearance:none;-webkit-appearance:none;width:100%;height:4px;margin:6px 0;
+    border-radius:999px;background:rgba(0,0,0,.12);outline:none}
+  .twk-slider::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;
+    width:14px;height:14px;border-radius:50%;background:#fff;
+    border:.5px solid rgba(0,0,0,.12);box-shadow:0 1px 3px rgba(0,0,0,.2);cursor:default}
+  .twk-slider::-moz-range-thumb{width:14px;height:14px;border-radius:50%;
+    background:#fff;border:.5px solid rgba(0,0,0,.12);box-shadow:0 1px 3px rgba(0,0,0,.2);cursor:default}
+
+  .twk-seg{position:relative;display:flex;padding:2px;border-radius:8px;
+    background:rgba(0,0,0,.06);user-select:none}
+  .twk-seg-thumb{position:absolute;top:2px;bottom:2px;border-radius:6px;
+    background:rgba(255,255,255,.9);box-shadow:0 1px 2px rgba(0,0,0,.12);
+    transition:left .15s cubic-bezier(.3,.7,.4,1),width .15s}
+  .twk-seg.dragging .twk-seg-thumb{transition:none}
+  .twk-seg button{appearance:none;position:relative;z-index:1;flex:1;border:0;
+    background:transparent;color:inherit;font:inherit;font-weight:500;min-height:22px;
+    border-radius:6px;cursor:default;padding:4px 6px;line-height:1.2;
+    overflow-wrap:anywhere}
+
+  .twk-toggle{position:relative;width:32px;height:18px;border:0;border-radius:999px;
+    background:rgba(0,0,0,.15);transition:background .15s;cursor:default;padding:0}
+  .twk-toggle[data-on="1"]{background:#34c759}
+  .twk-toggle i{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;
+    background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
+  .twk-toggle[data-on="1"] i{transform:translateX(14px)}
+
+  .twk-num{display:flex;align-items:center;box-sizing:border-box;min-width:0;height:26px;padding:0 0 0 8px;
+    border:.5px solid rgba(0,0,0,.1);border-radius:7px;background:rgba(255,255,255,.6)}
+  .twk-num-lbl{font-weight:500;color:rgba(41,38,27,.6);cursor:ew-resize;
+    user-select:none;padding-right:8px}
+  .twk-num input{flex:1;min-width:0;height:100%;border:0;background:transparent;
+    font:inherit;font-variant-numeric:tabular-nums;text-align:right;padding:0 8px 0 0;
+    outline:none;color:inherit;-moz-appearance:textfield}
+  .twk-num input::-webkit-inner-spin-button,.twk-num input::-webkit-outer-spin-button{
+    -webkit-appearance:none;margin:0}
+  .twk-num-unit{padding-right:8px;color:rgba(41,38,27,.45)}
+
+  .twk-btn{appearance:none;height:26px;padding:0 12px;border:0;border-radius:7px;
+    background:rgba(0,0,0,.78);color:#fff;font:inherit;font-weight:500;cursor:default}
+  .twk-btn:hover{background:rgba(0,0,0,.88)}
+  .twk-btn.secondary{background:rgba(0,0,0,.06);color:inherit}
+  .twk-btn.secondary:hover{background:rgba(0,0,0,.1)}
+
+  .twk-swatch{appearance:none;-webkit-appearance:none;width:56px;height:22px;
+    border:.5px solid rgba(0,0,0,.1);border-radius:6px;padding:0;cursor:default;
+    background:transparent;flex-shrink:0}
+  .twk-swatch::-webkit-color-swatch-wrapper{padding:0}
+  .twk-swatch::-webkit-color-swatch{border:0;border-radius:5.5px}
+  .twk-swatch::-moz-color-swatch{border:0;border-radius:5.5px}
+
+  .twk-chips{display:flex;gap:6px}
+  .twk-chip{position:relative;appearance:none;flex:1;min-width:0;height:46px;
+    padding:0;border:0;border-radius:6px;overflow:hidden;cursor:default;
+    box-shadow:0 0 0 .5px rgba(0,0,0,.12),0 1px 2px rgba(0,0,0,.06);
+    transition:transform .12s cubic-bezier(.3,.7,.4,1),box-shadow .12s}
+  .twk-chip:hover{transform:translateY(-1px);
+    box-shadow:0 0 0 .5px rgba(0,0,0,.18),0 4px 10px rgba(0,0,0,.12)}
+  .twk-chip[data-on="1"]{box-shadow:0 0 0 1.5px rgba(0,0,0,.85),
+    0 2px 6px rgba(0,0,0,.15)}
+  .twk-chip>span{position:absolute;top:0;bottom:0;right:0;width:34%;
+    display:flex;flex-direction:column;box-shadow:-1px 0 0 rgba(0,0,0,.1)}
+  .twk-chip>span>i{flex:1;box-shadow:0 -1px 0 rgba(0,0,0,.1)}
+  .twk-chip>span>i:first-child{box-shadow:none}
+  .twk-chip svg{position:absolute;top:6px;left:6px;width:13px;height:13px;
+    filter:drop-shadow(0 1px 1px rgba(0,0,0,.3))}
+`;
+
+function useTweaks(defaults) {
+  const [values, setValues] = React.useState(defaults);
+  const setTweak = React.useCallback((keyOrEdits, val) => {
+    const edits = typeof keyOrEdits === 'object' && keyOrEdits !== null
+      ? keyOrEdits : { [keyOrEdits]: val };
+    setValues((prev) => ({ ...prev, ...edits }));
+    window.parent.postMessage({ type: '__edit_mode_set_keys', edits }, '*');
+    window.dispatchEvent(new CustomEvent('tweakchange', { detail: edits }));
+  }, []);
+  return [values, setTweak];
+}
+
+function TweaksPanel({ title = 'Tweaks', noDeckControls = false, children }) {
+  const [open, setOpen] = React.useState(false);
+  const dragRef = React.useRef(null);
+  const offsetRef = React.useRef({ x: 16, y: 16 });
+  const PAD = 16;
+
+  const clampToViewport = React.useCallback(() => {
+    const panel = dragRef.current;
+    if (!panel) return;
+    const w = panel.offsetWidth, h = panel.offsetHeight;
+    const maxRight = Math.max(PAD, window.innerWidth - w - PAD);
+    const maxBottom = Math.max(PAD, window.innerHeight - h - PAD);
+    offsetRef.current = {
+      x: Math.min(maxRight, Math.max(PAD, offsetRef.current.x)),
+      y: Math.min(maxBottom, Math.max(PAD, offsetRef.current.y)),
+    };
+    panel.style.right = offsetRef.current.x + 'px';
+    panel.style.bottom = offsetRef.current.y + 'px';
+  }, []);
+
+  React.useEffect(() => {
+    if (!open) return;
+    clampToViewport();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', clampToViewport);
+      return () => window.removeEventListener('resize', clampToViewport);
+    }
+    const ro = new ResizeObserver(clampToViewport);
+    ro.observe(document.documentElement);
+    return () => ro.disconnect();
+  }, [open, clampToViewport]);
+
+  React.useEffect(() => {
+    const onMsg = (e) => {
+      const t = e?.data?.type;
+      if (t === '__activate_edit_mode') setOpen(true);
+      else if (t === '__deactivate_edit_mode') setOpen(false);
+    };
+    window.addEventListener('message', onMsg);
+    window.parent.postMessage({ type: '__edit_mode_available' }, '*');
+    return () => window.removeEventListener('message', onMsg);
+  }, []);
+
+  const dismiss = () => {
+    setOpen(false);
+    window.parent.postMessage({ type: '__edit_mode_dismissed' }, '*');
+  };
+
+  const onDragStart = (e) => {
+    const panel = dragRef.current;
+    if (!panel) return;
+    const r = panel.getBoundingClientRect();
+    const sx = e.clientX, sy = e.clientY;
+    const startRight = window.innerWidth - r.right;
+    const startBottom = window.innerHeight - r.bottom;
+    const move = (ev) => {
+      offsetRef.current = {
+        x: startRight - (ev.clientX - sx),
+        y: startBottom - (ev.clientY - sy),
+      };
+      clampToViewport();
+    };
+    const up = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  };
+
+  if (!open) return null;
+  return (
+    <>
+      <style>{__TWEAKS_STYLE}</style>
+      <div ref={dragRef} className="twk-panel" data-noncommentable=""
+           style={{ right: offsetRef.current.x, bottom: offsetRef.current.y }}>
+        <div className="twk-hd" onMouseDown={onDragStart}>
+          <b>{title}</b>
+          <button className="twk-x" aria-label="Close tweaks"
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={dismiss}>✕</button>
+        </div>
+        <div className="twk-body">
+          {children}
+        </div>
+      </div>
+    </>
+  );
+}
+
+function TweakSection({ label, children }) {
+  return (
+    <>
+      <div className="twk-sect">{label}</div>
+      {children}
+    </>
+  );
+}
+
+function TweakRow({ label, value, children, inline = false }) {
+  return (
+    <div className={inline ? 'twk-row twk-row-h' : 'twk-row'}>
+      <div className="twk-lbl">
+        <span>{label}</span>
+        {value != null && <span className="twk-val">{value}</span>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function TweakSlider({ label, value, min = 0, max = 100, step = 1, unit = '', onChange }) {
+  return (
+    <TweakRow label={label} value={`${value}${unit}`}>
+      <input type="range" className="twk-slider" min={min} max={max} step={step}
+             value={value} onChange={(e) => onChange(Number(e.target.value))} />
+    </TweakRow>
+  );
+}
+
+function TweakToggle({ label, value, onChange }) {
+  return (
+    <div className="twk-row twk-row-h">
+      <div className="twk-lbl"><span>{label}</span></div>
+      <button type="button" className="twk-toggle" data-on={value ? '1' : '0'}
+              role="switch" aria-checked={!!value}
+              onClick={() => onChange(!value)}><i /></button>
+    </div>
+  );
+}
+
+function TweakSelect({ label, value, options, onChange }) {
+  return (
+    <TweakRow label={label}>
+      <select className="twk-field" value={value} onChange={(e) => onChange(e.target.value)}>
+        {options.map((o) => {
+          const v = typeof o === 'object' ? o.value : o;
+          const l = typeof o === 'object' ? o.label : o;
+          return <option key={v} value={v}>{l}</option>;
+        })}
+      </select>
+    </TweakRow>
+  );
+}
+
+function TweakRadio({ label, value, options, onChange }) {
+  const trackRef = React.useRef(null);
+  const [dragging, setDragging] = React.useState(false);
+  const valueRef = React.useRef(value);
+  valueRef.current = value;
+
+  const labelLen = (o) => String(typeof o === 'object' ? o.label : o).length;
+  const maxLen = options.reduce((m, o) => Math.max(m, labelLen(o)), 0);
+  const fitsAsSegments = maxLen <= ({ 2: 16, 3: 10 }[options.length] ?? 0);
+  if (!fitsAsSegments) {
+    const resolve = (s) => {
+      const m = options.find((o) => String(typeof o === 'object' ? o.value : o) === s);
+      return m === undefined ? s : typeof m === 'object' ? m.value : m;
+    };
+    return <TweakSelect label={label} value={value} options={options}
+                        onChange={(s) => onChange(resolve(s))} />;
+  }
+  const opts = options.map((o) => (typeof o === 'object' ? o : { value: o, label: o }));
+  const idx = Math.max(0, opts.findIndex((o) => o.value === value));
+  const n = opts.length;
+
+  const segAt = (clientX) => {
+    const r = trackRef.current.getBoundingClientRect();
+    const inner = r.width - 4;
+    const i = Math.floor(((clientX - r.left - 2) / inner) * n);
+    return opts[Math.max(0, Math.min(n - 1, i))].value;
+  };
+
+  const onPointerDown = (e) => {
+    setDragging(true);
+    const v0 = segAt(e.clientX);
+    if (v0 !== valueRef.current) onChange(v0);
+    const move = (ev) => {
+      if (!trackRef.current) return;
+      const v = segAt(ev.clientX);
+      if (v !== valueRef.current) onChange(v);
+    };
+    const up = () => {
+      setDragging(false);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  return (
+    <TweakRow label={label}>
+      <div ref={trackRef} role="radiogroup" onPointerDown={onPointerDown}
+           className={dragging ? 'twk-seg dragging' : 'twk-seg'}>
+        <div className="twk-seg-thumb"
+             style={{ left: `calc(2px + ${idx} * (100% - 4px) / ${n})`,
+                      width: `calc((100% - 4px) / ${n})` }} />
+        {opts.map((o) => (
+          <button key={o.value} type="button" role="radio" aria-checked={o.value === value}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </TweakRow>
+  );
+}
+
+function __twkIsLight(hex) {
+  const h = String(hex).replace('#', '');
+  const x = h.length === 3 ? h.replace(/./g, (c) => c + c) : h.padEnd(6, '0');
+  const n = parseInt(x.slice(0, 6), 16);
+  if (Number.isNaN(n)) return true;
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  return r * 299 + g * 587 + b * 114 > 148000;
+}
+
+const __TwkCheck = ({ light }) => (
+  <svg viewBox="0 0 14 14" aria-hidden="true">
+    <path d="M3 7.2 5.8 10 11 4.2" fill="none" strokeWidth="2.2"
+          strokeLinecap="round" strokeLinejoin="round"
+          stroke={light ? 'rgba(0,0,0,.78)' : '#fff'} />
+  </svg>
+);
+
+function TweakColor({ label, value, options, onChange }) {
+  if (!options || !options.length) {
+    return (
+      <div className="twk-row twk-row-h">
+        <div className="twk-lbl"><span>{label}</span></div>
+        <input type="color" className="twk-swatch" value={value}
+               onChange={(e) => onChange(e.target.value)} />
+      </div>
+    );
+  }
+  const key = (o) => String(JSON.stringify(o)).toLowerCase();
+  const cur = key(value);
+  return (
+    <TweakRow label={label}>
+      <div className="twk-chips" role="radiogroup">
+        {options.map((o, i) => {
+          const colors = Array.isArray(o) ? o : [o];
+          const [hero, ...rest] = colors;
+          const sup = rest.slice(0, 4);
+          const on = key(o) === cur;
+          return (
+            <button key={i} type="button" className="twk-chip" role="radio"
+                    aria-checked={on} data-on={on ? '1' : '0'}
+                    aria-label={colors.join(', ')} title={colors.join(' · ')}
+                    style={{ background: hero }}
+                    onClick={() => onChange(o)}>
+              {sup.length > 0 && (
+                <span>
+                  {sup.map((c, j) => <i key={j} style={{ background: c }} />)}
+                </span>
+              )}
+              {on && <__TwkCheck light={__twkIsLight(hero)} />}
+            </button>
+          );
+        })}
+      </div>
+    </TweakRow>
+  );
+}
+
+Object.assign(window, {
+  useTweaks, TweaksPanel, TweakSection, TweakRow,
+  TweakSlider, TweakToggle, TweakRadio, TweakSelect,
+  TweakColor,
+});
+  </script>
+
+  <!-- Receipt paper + crop preview -->
+  <script type="text/babel">
+const { useRef, useLayoutEffect, useState, useEffect } = React;
+
+const PAPER_WIDTH = 312;
+
+function ReceiptBody({ data }) {
+  const itemsSection = data.sections.find((s) => s.kind === "lineItems");
+  const headerSection = data.sections.find((s) => s.id === "header");
+  const txnSection = data.sections.find((s) => s.id === "txn");
+  const totalsSection = data.sections.find((s) => s.id === "totals");
+  const field = (sec, id) => sec.fields.find((f) => f.id === id);
+
+  return (
+    <div className="paper-body" style={{ width: PAPER_WIDTH }}>
+      <div className="r-center r-store">
+        <span data-bbox="store">{field(headerSection, "store").value}</span>
+      </div>
+      <div className="r-center r-small">
+        <span data-bbox="address">{field(headerSection, "address").value}</span>
+      </div>
+      <div className="r-center r-small">
+        TEL <span data-bbox="phone">{field(headerSection, "phone").value}</span>
+      </div>
+      <div className="r-center r-small r-dim">
+        登録番号 <span data-bbox="regno">{field(headerSection, "regno").value}</span>
+      </div>
+
+      <div className="r-rule" />
+
+      <div className="r-row">
+        <span data-bbox="date">{field(txnSection, "date").value}</span>
+        <span data-bbox="register">{field(txnSection, "register").value}</span>
+      </div>
+      <div className="r-row r-small r-dim">
+        <span>レシート# <span data-bbox="receiptNo">{field(txnSection, "receiptNo").value}</span></span>
+        <span>担当 <span data-bbox="cashier">{field(txnSection, "cashier").value}</span></span>
+      </div>
+
+      <div className="r-rule" />
+
+      {itemsSection.items.map((it) => (
+        <div className="r-line-item" key={it.id} data-bbox={it.bboxId}>
+          <div className="r-li-name">{it.name}</div>
+          <div className="r-li-detail">
+            <span className="r-li-qty">{it.qty} × ¥{it.unit.toLocaleString()}</span>
+            <span className="r-li-total">¥{it.total.toLocaleString()}</span>
+          </div>
+        </div>
+      ))}
+
+      <div className="r-rule" />
+
+      <div className="r-row">
+        <span>小計</span>
+        <span data-bbox="subtotal">{field(totalsSection, "subtotal").value}</span>
+      </div>
+      <div className="r-row r-small">
+        <span>消費税 (8%)</span>
+        <span data-bbox="tax8">{field(totalsSection, "tax8").value}</span>
+      </div>
+      <div className="r-row r-total">
+        <span>合計</span>
+        <span data-bbox="total">{field(totalsSection, "total").value}</span>
+      </div>
+      <div className="r-rule" />
+      <div className="r-row r-small">
+        <span>お預かり</span>
+        <span data-bbox="received">{field(totalsSection, "received").value}</span>
+      </div>
+      <div className="r-row r-small">
+        <span>お釣り</span>
+        <span data-bbox="change">{field(totalsSection, "change").value}</span>
+      </div>
+      <div className="r-row r-small">
+        <span>支払</span>
+        <span data-bbox="payment">{field(totalsSection, "payment").value}</span>
+      </div>
+
+      <div className="r-rule" />
+      <div className="r-center r-small r-dim">
+        ありがとうございました<br/>またのお越しをお待ちしております
+      </div>
+    </div>
+  );
+}
+
+function ReceiptPaper({ data, activeBboxId, onBboxHover, onBboxLeave, showAllBoxes, accent, onRectsMeasured, autoZoom }) {
+  const paperRef = useRef(null);
+  const bodyRef = useRef(null);
+  const stageRef = useRef(null);
+  const zoomWrapRef = useRef(null);
+  const [rects, setRects] = useState({});
+
+  useLayoutEffect(() => {
+    const measure = () => {
+      if (!bodyRef.current || !paperRef.current) return;
+      const paperBox = paperRef.current.getBoundingClientRect();
+      const bodyBox = bodyRef.current.getBoundingClientRect();
+      const offsetX = bodyBox.left - paperBox.left;
+      const offsetY = bodyBox.top - paperBox.top;
+      const next = {};
+      const bodyInternal = {};
+      bodyRef.current.querySelectorAll("[data-bbox]").forEach((el) => {
+        const r = el.getBoundingClientRect();
+        bodyInternal[el.dataset.bbox] = {
+          x: r.left - bodyBox.left - 4,
+          y: r.top - bodyBox.top - 2,
+          w: r.width + 8,
+          h: r.height + 4,
+        };
+        next[el.dataset.bbox] = {
+          x: r.left - bodyBox.left - 4 + offsetX,
+          y: r.top - bodyBox.top - 2 + offsetY,
+          w: r.width + 8,
+          h: r.height + 4,
+        };
+      });
+      setRects(next);
+      onRectsMeasured && onRectsMeasured(bodyInternal);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (paperRef.current) ro.observe(paperRef.current);
+    document.fonts && document.fonts.ready.then(measure);
+    return () => ro.disconnect();
+  }, [data, onRectsMeasured]);
+
+  useEffect(() => {
+    const wrap = zoomWrapRef.current;
+    const stage = stageRef.current;
+    const paper = paperRef.current;
+    if (!wrap || !stage || !paper) return;
+    if (!autoZoom || !activeBboxId || !rects[activeBboxId]) {
+      wrap.style.transform = "";
+      wrap.style.transformOrigin = "";
+      return;
+    }
+    wrap.style.transform = "none";
+    const paperBox = paper.getBoundingClientRect();
+    const stageBox = stage.getBoundingClientRect();
+    const wrapBox = wrap.getBoundingClientRect();
+    const r = rects[activeBboxId];
+    const cx = r.x + r.w / 2;
+    const cy = r.y + r.h / 2;
+    const zoom = 1.7;
+    const bboxInWrapX = paperBox.left - wrapBox.left + cx;
+    const bboxInWrapY = paperBox.top - wrapBox.top + cy;
+    const bboxInStageX = paperBox.left - stageBox.left + cx;
+    const bboxInStageY = paperBox.top - stageBox.top + cy;
+    const tx = stageBox.width / 2 - bboxInStageX;
+    const ty = stageBox.height / 2 - bboxInStageY;
+    wrap.style.transformOrigin = `${bboxInWrapX}px ${bboxInWrapY}px`;
+    wrap.style.transform = `translate(${tx}px, ${ty}px) scale(${zoom})`;
+  }, [activeBboxId, autoZoom, rects]);
+
+  return (
+    <>
+      <div className="pdf-stage" ref={stageRef}>
+        <div className="zoom-wrap" ref={zoomWrapRef}>
+          <div className="paper-frame">
+            <div className="paper-meta">
+              <span>{data.meta.sourceFile}</span>
+              <span>{data.meta.pages} ページ</span>
+            </div>
+            <div className="paper" ref={paperRef}>
+              <div ref={bodyRef}>
+                <ReceiptBody data={data} />
+              </div>
+              <div className="bbox-layer" aria-hidden="true">
+                {Object.entries(rects).map(([id, r]) => {
+                  const isActive = activeBboxId === id;
+                  const visible = isActive || showAllBoxes;
+                  return (
+                    <div
+                      key={id}
+                      className={
+                        "bbox" +
+                        (isActive ? " bbox-active" : "") +
+                        (visible ? " bbox-visible" : "")
+                      }
+                      style={{
+                        left: r.x + "px",
+                        top: r.y + "px",
+                        width: r.w + "px",
+                        height: r.h + "px",
+                        ["--accent"]: accent,
+                      }}
+                      onMouseEnter={() => onBboxHover(id)}
+                      onMouseLeave={onBboxLeave}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+            <div className="paper-foot">
+              <div className="paper-foot-zoom">
+                <button>−</button>
+                <span>100%</span>
+                <button>+</button>
+              </div>
+              <div className="paper-foot-note">
+                ハイライト: <span className="dot" style={{background: accent}}/> 抽出箇所
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function CropPreview({ data, rect, active, maxW = 220, maxH = 40, maxScale = 2 }) {
+  if (!rect) {
+    return <div className="crop-preview crop-empty" style={{ width: 120, height: 32 }} aria-hidden="true" />;
+  }
+  const scale = Math.min(maxW / rect.w, maxH / rect.h, maxScale);
+  const w = rect.w * scale;
+  const h = rect.h * scale;
+  return (
+    <div
+      className={"crop-preview" + (active ? " crop-active" : "")}
+      style={{ width: w + "px", height: h + "px" }}
+      aria-hidden="true"
+    >
+      <div
+        className="crop-inner"
+        style={{
+          transform: `translate(${-rect.x * scale}px, ${-rect.y * scale}px) scale(${scale})`,
+          transformOrigin: "top left",
+          width: PAPER_WIDTH + "px",
+        }}
+      >
+        <div className="paper paper-mini">
+          <ReceiptBody data={data} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+window.ReceiptPaper = ReceiptPaper;
+window.ReceiptBody = ReceiptBody;
+window.CropPreview = CropPreview;
+  </script>
+
+  <!-- Fields panel -->
+  <script type="text/babel">
+function ConfidencePill({ value }) {
+  const pct = Math.round(value * 100);
+  const level = value >= 0.9 ? "high" : value >= 0.8 ? "mid" : "low";
+  return (
+    <span className={"conf conf-" + level} title={"信頼度 " + pct + "%"}>
+      <span className="conf-dot" />
+      {pct}%
+    </span>
+  );
+}
+
+const FIELD_ICONS = {
+  store: "店",
+  address: "〒",
+  phone: "☎",
+  regno: "T",
+  date: "日",
+  receiptNo: "#",
+  register: "□",
+  cashier: "人",
+  subtotal: "計",
+  tax8: "税",
+  total: "￥",
+  received: "↓",
+  change: "↑",
+  payment: "♦",
+};
+
+function FieldRow({ field, locale, lowConfThreshold, labelMode, showCrops, data, rect, isActive, isEdited, onHover, onLeave, onFocus, onBlurField, onChange }) {
+  const label = locale === "en" ? field.labelEn : field.labelJa;
+  const flagged = field.confidence < lowConfThreshold;
+  const icon = FIELD_ICONS[field.id];
+  return (
+    <div
+      className={
+        "field" +
+        (isActive ? " field-active" : "") +
+        (flagged ? " field-flagged" : "") +
+        (isEdited ? " field-edited" : "")
+      }
+      onMouseEnter={() => onHover(field.bboxId)}
+      onMouseLeave={onLeave}
+    >
+      {labelMode === "text" && (
+        <div className="field-label">
+          <span className="field-label-text">{label}</span>
+          <ConfidencePill value={field.confidence} />
+        </div>
+      )}
+      <div className="field-row-main">
+        {labelMode === "icon" && (
+          <span className="field-icon" title={label}>{icon || "·"}</span>
+        )}
+        <input
+          className="field-input"
+          value={field.value}
+          spellCheck={false}
+          aria-label={label}
+          onFocus={() => onFocus(field.bboxId)}
+          onBlur={onBlurField}
+          onChange={(e) => onChange(field.id, e.target.value)}
+        />
+        {showCrops && (
+          <div className="field-crop-slot">
+            <CropPreview data={data} rect={rect} active={isActive} />
+          </div>
+        )}
+        <div className="field-row-meta">
+          {isEdited && <span className="field-edited-dot" title="編集済み" />}
+          {labelMode !== "text" && <ConfidencePill value={field.confidence} />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function LineItemRow({ item, locale, lowConfThreshold, showCrops, data, rect, isActive, edited, onHover, onLeave, onFocus, onBlurField, onChange }) {
+  const flagged = item.confidence < lowConfThreshold;
+  return (
+    <div
+      className={
+        "li-row" +
+        (showCrops ? " li-row-with-crop" : "") +
+        (isActive ? " li-row-active" : "") +
+        (flagged ? " li-row-flagged" : "") +
+        (edited ? " li-row-edited" : "")
+      }
+      onMouseEnter={() => onHover(item.bboxId)}
+      onMouseLeave={onLeave}
+    >
+      <div className="li-name-cell">
+        <input
+          className="li-input li-name-input"
+          value={item.name}
+          onFocus={() => onFocus(item.bboxId)}
+          onBlur={onBlurField}
+          onChange={(e) => onChange(item.id, "name", e.target.value)}
+        />
+      </div>
+      <input
+        className="li-input li-qty"
+        value={item.qty}
+        onFocus={() => onFocus(item.bboxId)}
+        onBlur={onBlurField}
+        onChange={(e) => onChange(item.id, "qty", e.target.value)}
+      />
+      <input
+        className="li-input li-unit"
+        value={item.unit}
+        onFocus={() => onFocus(item.bboxId)}
+        onBlur={onBlurField}
+        onChange={(e) => onChange(item.id, "unit", e.target.value)}
+      />
+      <input
+        className="li-input li-total"
+        value={item.total}
+        onFocus={() => onFocus(item.bboxId)}
+        onBlur={onBlurField}
+        onChange={(e) => onChange(item.id, "total", e.target.value)}
+      />
+      {showCrops && (
+        <div className="li-crop-cell">
+          <CropPreview data={data} rect={rect} active={isActive} />
+        </div>
+      )}
+      <div className="li-conf-cell"><ConfidencePill value={item.confidence} /></div>
+    </div>
+  );
+}
+
+function FieldsPanel(props) {
+  const { data, locale, lowConfThreshold, labelMode, showCrops, rects, activeBboxId, edits, onHover, onLeave, onFocus, onBlurField, onChange, onItemChange } = props;
+
+  let totalFields = 0;
+  let flagged = 0;
+  data.sections.forEach((sec) => {
+    if (sec.kind === "lineItems") {
+      sec.items.forEach((it) => {
+        totalFields++;
+        if (it.confidence < lowConfThreshold) flagged++;
+      });
+    } else {
+      sec.fields.forEach((f) => {
+        totalFields++;
+        if (f.confidence < lowConfThreshold) flagged++;
+      });
+    }
+  });
+
+  return (
+    <div className="fields-panel">
+      <div className="panel-head">
+        <div className="panel-head-top">
+          <div>
+            <div className="panel-eyebrow">OCR Review</div>
+            <h1 className="panel-title">レシート読取結果</h1>
+            <div className="panel-sub">
+              {data.meta.sourceFile} · <span className="mono">{data.meta.model}</span>
+            </div>
+          </div>
+          <div className="panel-summary">
+            <div className="summary-stat">
+              <div className="summary-num">{totalFields}</div>
+              <div className="summary-lbl">項目</div>
+            </div>
+            <div className="summary-stat summary-stat-warn">
+              <div className="summary-num">{flagged}</div>
+              <div className="summary-lbl">要確認</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="panel-body">
+        {data.sections.map((sec) => (
+          <section key={sec.id} className="sec">
+            <h2 className="sec-title">
+              <span className="sec-bar" />
+              {locale === "en" ? sec.labelEn : sec.labelJa}
+            </h2>
+
+            {sec.kind === "lineItems" ? (
+              <div className="li-table">
+                <div className={"li-head" + (showCrops ? " li-head-with-crop" : "")}>
+                  <div>商品名</div>
+                  <div>数量</div>
+                  <div>単価</div>
+                  <div>小計</div>
+                  {showCrops && <div></div>}
+                  <div></div>
+                </div>
+                {sec.items.map((it) => (
+                  <LineItemRow
+                    key={it.id}
+                    item={{...it, ...(edits[it.id] || {})}}
+                    locale={locale}
+                    lowConfThreshold={lowConfThreshold}
+                    showCrops={showCrops}
+                    data={data}
+                    rect={rects[it.bboxId]}
+                    isActive={activeBboxId === it.bboxId}
+                    edited={!!edits[it.id]}
+                    onHover={onHover}
+                    onLeave={onLeave}
+                    onFocus={onFocus}
+                    onBlurField={onBlurField}
+                    onChange={onItemChange}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="field-grid">
+                {sec.fields.map((f) => (
+                  <FieldRow
+                    key={f.id}
+                    field={{...f, value: edits[f.id] !== undefined ? edits[f.id] : f.value}}
+                    locale={locale}
+                    lowConfThreshold={lowConfThreshold}
+                    labelMode={labelMode}
+                    showCrops={showCrops}
+                    data={data}
+                    rect={rects[f.bboxId]}
+                    isActive={activeBboxId === f.bboxId}
+                    isEdited={edits[f.id] !== undefined}
+                    onHover={onHover}
+                    onLeave={onLeave}
+                    onFocus={onFocus}
+                    onBlurField={onBlurField}
+                    onChange={onChange}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        ))}
+      </div>
+
+      <div className="panel-foot">
+        <button className="btn btn-ghost">下書きを保存</button>
+        <div className="foot-right">
+          <button className="btn btn-secondary">差戻し</button>
+          <button className="btn btn-primary">この内容で確定</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+window.FieldsPanel = FieldsPanel;
+  </script>
+
+  <!-- Main app -->
+  <script type="text/babel">
+const { useState: useStateA, useMemo: useMemoA } = React;
+
+const ACCENT_PALETTES = [
+  { name: "アンバー", accent: "oklch(0.72 0.16 75)", soft: "oklch(0.93 0.08 80)" },
+  { name: "ブルー",   accent: "oklch(0.62 0.18 245)", soft: "oklch(0.93 0.05 245)" },
+  { name: "グリーン", accent: "oklch(0.62 0.14 155)", soft: "oklch(0.93 0.06 155)" },
+  { name: "ピンク",   accent: "oklch(0.66 0.18 5)",   soft: "oklch(0.94 0.06 5)" },
+];
+
+function App() {
+  const TWEAK_DEFAULTS = {
+    "accentIndex": 0,
+    "locale": "ja",
+    "lowConfThreshold": 0.85,
+    "density": "comfortable",
+    "layoutSplit": 56,
+    "showAllBoxes": false,
+    "pdfSide": "right",
+    "labelMode": "icon",
+    "showCrops": true,
+    "autoZoom": false
+  };
+
+  const [t, setTweak] = useTweaks(TWEAK_DEFAULTS);
+  const data = window.RECEIPT_DATA;
+
+  const [activeBboxId, setActiveBboxId] = useStateA(null);
+  const [edits, setEdits] = useStateA({});
+  const [rects, setRects] = useStateA({});
+
+  const palette = ACCENT_PALETTES[t.accentIndex] || ACCENT_PALETTES[0];
+
+  React.useEffect(() => {
+    document.documentElement.style.setProperty("--accent", palette.accent);
+    document.documentElement.style.setProperty("--accent-soft", palette.soft);
+    document.documentElement.style.setProperty(
+      "--row-pad",
+      t.density === "compact" ? "8px 12px" : "12px 14px"
+    );
+    document.documentElement.style.setProperty(
+      "--field-gap",
+      t.density === "compact" ? "6px" : "10px"
+    );
+  }, [t.accentIndex, t.density, palette]);
+
+  const handleChange = (id, value) => {
+    setEdits((e) => ({ ...e, [id]: value }));
+  };
+  const handleItemChange = (id, field, value) => {
+    setEdits((e) => ({ ...e, [id]: { ...(e[id] || {}), [field]: value } }));
+  };
+
+  const fieldsPanel = (
+    <FieldsPanel
+      data={data}
+      locale={t.locale}
+      lowConfThreshold={t.lowConfThreshold}
+      labelMode={t.labelMode}
+      showCrops={t.showCrops}
+      rects={rects}
+      activeBboxId={activeBboxId}
+      edits={edits}
+      onHover={setActiveBboxId}
+      onLeave={() => setActiveBboxId(null)}
+      onFocus={setActiveBboxId}
+      onBlurField={() => setActiveBboxId(null)}
+      onChange={handleChange}
+      onItemChange={handleItemChange}
+    />
+  );
+
+  const paper = (
+    <div className="pdf-side">
+      <div className="pdf-toolbar">
+        <div className="pdf-tabs">
+          <button className="pdf-tab pdf-tab-active">ページ 1</button>
+        </div>
+        <div className="pdf-tools">
+          <button className="icon-btn" title="回転">↻</button>
+          <button className="icon-btn" title="ダウンロード">↓</button>
+          <button className="icon-btn" title="原本を開く">⤢</button>
+        </div>
+      </div>
+      <ReceiptPaper
+        data={data}
+        activeBboxId={activeBboxId}
+        onBboxHover={setActiveBboxId}
+        onBboxLeave={() => setActiveBboxId(null)}
+        showAllBoxes={t.showAllBoxes}
+        accent={palette.accent}
+        onRectsMeasured={setRects}
+        autoZoom={t.autoZoom}
+      />
+    </div>
+  );
+
+  const leftFlex = t.layoutSplit;
+  const rightFlex = 100 - t.layoutSplit;
+  const pdfFirst = t.pdfSide === "left";
+
+  return (
+    <div className="app-shell">
+      <header className="app-header">
+        <div className="app-brand">
+          <div className="brand-mark">OCR</div>
+          <div>
+            <div className="brand-title">Receipt Review</div>
+            <div className="brand-sub">領収書OCR確認ツール</div>
+          </div>
+        </div>
+        <div className="app-doc-info">
+          <span className="doc-chip">
+            <span className="chip-key">受付ID</span>
+            <span className="chip-val mono">{data.meta.docId}</span>
+          </span>
+          <span className="doc-chip">
+            <span className="chip-key">アップロード</span>
+            <span className="chip-val mono">{data.meta.uploadedAt}</span>
+          </span>
+        </div>
+        <div className="app-user">
+          <span className="user-name">確認者: 山田 涼子</span>
+          <span className="user-avatar">YR</span>
+        </div>
+      </header>
+
+      <div
+        className="app-body"
+        style={{
+          gridTemplateColumns: pdfFirst
+            ? `${rightFlex}fr ${leftFlex}fr`
+            : `${leftFlex}fr ${rightFlex}fr`,
+        }}
+      >
+        {pdfFirst ? paper : fieldsPanel}
+        {pdfFirst ? fieldsPanel : paper}
+      </div>
+
+      <TweaksPanel>
+        <TweakSection label="表示">
+          <TweakRadio
+            label="言語"
+            value={t.locale}
+            options={[
+              { label: "日本語", value: "ja" },
+              { label: "EN", value: "en" },
+            ]}
+            onChange={(v) => setTweak("locale", v)}
+          />
+          <TweakRadio
+            label="密度"
+            value={t.density}
+            options={[
+              { label: "標準", value: "comfortable" },
+              { label: "コンパクト", value: "compact" },
+            ]}
+            onChange={(v) => setTweak("density", v)}
+          />
+          <TweakRadio
+            label="PDFの位置"
+            value={t.pdfSide}
+            options={[
+              { label: "右", value: "right" },
+              { label: "左", value: "left" },
+            ]}
+            onChange={(v) => setTweak("pdfSide", v)}
+          />
+          <TweakRadio
+            label="ラベル"
+            value={t.labelMode}
+            options={[
+              { label: "なし", value: "none" },
+              { label: "アイコン", value: "icon" },
+              { label: "テキスト", value: "text" },
+            ]}
+            onChange={(v) => setTweak("labelMode", v)}
+          />
+          <TweakSlider
+            label="左パネル幅"
+            value={t.layoutSplit}
+            min={35} max={70} step={1} unit="%"
+            onChange={(v) => setTweak("layoutSplit", v)}
+          />
+        </TweakSection>
+
+        <TweakSection label="比較">
+          <TweakToggle
+            label="インラインクロップ"
+            value={t.showCrops}
+            onChange={(v) => setTweak("showCrops", v)}
+          />
+          <TweakToggle
+            label="オートズーム"
+            value={t.autoZoom}
+            onChange={(v) => setTweak("autoZoom", v)}
+          />
+        </TweakSection>
+
+        <TweakSection label="ハイライト">
+          <TweakColor
+            label="カラー"
+            value={palette.accent}
+            options={ACCENT_PALETTES.map((p) => p.accent)}
+            onChange={(v) => {
+              const i = ACCENT_PALETTES.findIndex((p) => p.accent === v);
+              if (i >= 0) setTweak("accentIndex", i);
+            }}
+          />
+          <TweakToggle
+            label="全BOX表示"
+            value={t.showAllBoxes}
+            onChange={(v) => setTweak("showAllBoxes", v)}
+          />
+        </TweakSection>
+
+        <TweakSection label="しきい値">
+          <TweakSlider
+            label="要確認しきい値"
+            value={Math.round(t.lowConfThreshold * 100)}
+            min={50} max={100} step={1} unit="%"
+            onChange={(v) => setTweak("lowConfThreshold", v / 100)}
+          />
+        </TweakSection>
+      </TweaksPanel>
+    </div>
+  );
+}
+
+const root = ReactDOM.createRoot(document.getElementById("root"));
+root.render(<App />);
+  </script>
+</body>
+</html>
